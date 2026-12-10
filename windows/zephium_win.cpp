@@ -86,6 +86,11 @@ static_assert((int)COREWEBVIEW2_WEB_RESOURCE_CONTEXT_OTHER == ZEPHIUM_W2_CONTEXT
 #define ZEPHIUM_TIMER_ID 1
 #define ZEPHIUM_TIMER_MS 400
 
+/* CommCtrl is not included (the shell only needs this one message). */
+#ifndef EM_SETCUEBANNER
+#define EM_SETCUEBANNER 0x1501
+#endif
+
 #define ID_BACK 1001
 #define ID_FORWARD 1002
 #define ID_RELOAD 1003
@@ -525,6 +530,17 @@ static void PushThemeToNewTabViews() {
     }
 }
 
+/* The built-in start page and the --wallpaper page both stand in for "a new
+ * tab": they get the short tab label and an empty address bar. Only the built-in
+ * page is full-bleed; the wallpaper keeps the toolbar, which is why this is a
+ * separate predicate from IsNewTabUrl(). */
+static bool IsStartPageUrl(const std::wstring &url) {
+    if (IsNewTabUrl(url)) return true;
+    if (g_wallpaper_url.empty()) return false;
+    return url == g_wallpaper_url || url.rfind(g_wallpaper_url + L"?", 0) == 0 ||
+           url.rfind(g_wallpaper_url + L"#", 0) == 0;
+}
+
 /* New tabs open the wallpaper page when one was requested, so the animation is
  * the background of every fresh tab while the toolbar stays visible. */
 static std::wstring NewTabUrl() {
@@ -854,7 +870,7 @@ static void DrawTabStrip(HDC dc, int client_width) {
         }
 
         std::wstring label = g_tabs[i]->sleeping ? (L"\u23FE  " + g_tabs[i]->title) : g_tabs[i]->title;
-        if (IsNewTabUrl(g_tabs[i]->url)) label = L"Tab mới";
+        if (IsStartPageUrl(g_tabs[i]->url)) label = L"Tab mới";
         if (label.empty()) label = L"New Tab";
         RECT text = {r.left + 9, r.top, r.right - 23, r.bottom};
         SetTextColor(dc, active ? palette.ink : palette.muted);
@@ -986,7 +1002,9 @@ static void SyncActiveView() {
     if (tab->view) {
         LPWSTR src = nullptr;
         if (SUCCEEDED(tab->view->get_Source(&src)) && src) {
-            if (GetFocus() != g_url) SetWindowTextW(g_url, src);
+            /* A start page is not an address worth showing: the virtual-host URL
+             * ends in the page's file name. Keep the bar empty, like a new tab. */
+            if (GetFocus() != g_url) SetWindowTextW(g_url, IsStartPageUrl(src) ? L"" : src);
             std::wstring observed(src);
             CoTaskMemFree(src);
             /* WebView2 reports about:blank before the first navigation starts.
@@ -1025,7 +1043,9 @@ static void SyncActiveView() {
         if (SUCCEEDED(tab->view->get_CanGoBack(&can))) EnableWindow(g_back, can);
         if (SUCCEEDED(tab->view->get_CanGoForward(&can))) EnableWindow(g_forward, can);
     } else {
-        if (GetFocus() != g_url) SetWindowTextW(g_url, tab->url.c_str());
+        if (GetFocus() != g_url) {
+            SetWindowTextW(g_url, IsStartPageUrl(tab->url) ? L"" : tab->url.c_str());
+        }
         EnableWindow(g_back, FALSE);
         EnableWindow(g_forward, FALSE);
     }
@@ -2418,6 +2438,10 @@ static LRESULT CALLBACK ZephiumWndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARA
 
         EnableWindow(g_back, FALSE);
         EnableWindow(g_forward, FALSE);
+        /* The bar is blank while a start page is active; the cue banner keeps it
+         * from looking broken. */
+        SendMessageW(g_url, EM_SETCUEBANNER, TRUE,
+                     (LPARAM)L"Tìm kiếm hoặc nhập địa chỉ");
         UpdateZoomLabel();
         LayoutChildren();
         SetTitleBarColors();

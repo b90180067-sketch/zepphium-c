@@ -33,6 +33,7 @@ cd C:\path\to\zephium-c\windows
 .\zephium_win.exe https://grokipedia.com               # mở URL
 .\zephium_win.exe --tab-sleep 10 https://youtube.com   # tab ngủ đông sau 10 phút
 .\zephium_win.exe --tab-sleep 0 https://example.com    # tắt ngủ đông
+.\zephium_win.exe --wallpaper                          # nền ASCII động + thanh duyệt
 ```
 
 - `WebView2Loader.dll` phải nằm cạnh exe; lấy `zephium_win.exe` + `WebView2Loader.dll`

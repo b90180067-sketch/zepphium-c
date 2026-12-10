@@ -1847,7 +1847,11 @@ public:
         if (FAILED(args->get_Source(&source)) || !source) return S_OK;
         std::wstring source_url(source);
         CoTaskMemFree(source);
-        if (source_url.rfind(L"https://" ZEPHIUM_NEWTAB_HOST L"/", 0) != 0) {
+        /* Both local pages may ask for navigation: the built-in start page and the
+         * --wallpaper page (bundled on the newtab host, custom on its own). */
+        const bool from_start_page = source_url.rfind(L"https://" ZEPHIUM_NEWTAB_HOST L"/", 0) == 0;
+        const bool from_wallpaper = source_url.rfind(L"https://" ZEPHIUM_WALLPAPER_HOST L"/", 0) == 0;
+        if (!from_start_page && !from_wallpaper) {
             Log(L"ignored web message from %ls", RedactUrl(source_url).c_str());
             return S_OK;
         }

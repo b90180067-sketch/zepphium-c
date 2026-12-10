@@ -161,6 +161,11 @@ zephium_win.exe [URL] [--tab-sleep <phút>] [--tab-sleep-seconds <giây>] [--no-
   dùng luôn host `newtab.zephium`), nên core điều hướng C17 vẫn chỉ thấy `http/https`
   và không phải nới quy tắc bảo mật nào.
 
+  Trang nền đi kèm có sẵn omnibox giữa màn hình (gõ là tìm, Enter là đi, 6 nút
+  tắt: Tìm / Code / Wiki / Video / Thư / Tín) và đồng hồ ở góc; nó gửi
+  `navigate|<địa chỉ>` về shell để core C17 phân loại URL, nên vẫn dùng đúng
+  đường điều hướng của trình duyệt.
+
   ```powershell
   .\zephium_win.exe --wallpaper                      # nền ASCII đi kèm, có thanh duyệt
   .\zephium_win.exe --bg C:\wallpapers\my-page.html  # nền HTML của bạn

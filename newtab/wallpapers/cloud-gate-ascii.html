@@ -6,19 +6,114 @@
 <meta name="color-scheme" content="dark">
 <title>Cổng đá cổ giữa biển mây — ASCII</title>
 <style>
+  :root { --ink: #eef5ff; --edge: rgba(204,228,255,.22); --ice: #9fd8ff; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
   html, body { margin: 0; height: 100%; background: #05080c; overflow: hidden; }
+  body { font-family: var(--mono); -webkit-font-smoothing: antialiased; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block;
            image-rendering: pixelated; image-rendering: crisp-edges;
-           filter: brightness(var(--dim, 1));
+           filter: brightness(var(--dim, 1)); }
   #hud { position: fixed; left: 14px; bottom: 12px; margin: 0;
-         font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-         color: #a9c6d6; letter-spacing: .02em; pointer-events: none;
+         font: 11px/1.6 var(--mono); color: #a9c6d6; letter-spacing: .02em; pointer-events: none;
          text-shadow: 0 1px 3px rgba(0,0,0,.8); opacity: 0; transition: opacity .6s; }
   #hud.on { opacity: .8; }
+
+  /* ---- start page: kicker, omnibox, shortcuts, clock ---- */
+  #start { position: fixed; inset: 0; display: grid; place-items: center; padding: 0 6vw; }
+  #start::before { content: ""; position: absolute; left: 50%; top: 43%; width: min(1180px, 96vw);
+                   height: 540px; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none;
+                   background: radial-gradient(closest-side, rgba(3,11,24,.66), rgba(3,11,24,.38) 56%, rgba(3,11,24,0)); }
+  .hero { position: relative; z-index: 1; width: min(820px, 100%); display: flex; flex-direction: column;
+          align-items: center; gap: 20px; margin-top: -4vh; }
+  .kicker { margin: 0; font: 11.5px/1.5 var(--mono); letter-spacing: .24em; text-transform: uppercase;
+            color: rgba(242,248,255,.92); text-align: center; padding: 7px 14px; border-radius: 9px;
+            background: rgba(3,10,22,.52); border: 1px solid rgba(204,228,255,.16);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.07);
+            text-shadow: 0 1px 12px rgba(1,7,18,.95), 0 0 3px rgba(1,7,18,.7); }
+  .kicker .br { color: rgba(159,216,255,.8); }
+  .kicker .slash { color: rgba(159,216,255,.5); }
+  .omni { position: relative; display: flex; align-items: center; gap: 12px; width: 100%;
+          height: 64px; padding: 0 20px; border-radius: 16px;
+          background: linear-gradient(180deg, rgba(9,24,46,.74), rgba(5,14,28,.68));
+          border: 1px solid var(--edge);
+          box-shadow: 0 24px 60px rgba(1,8,20,.5), inset 0 1px 0 rgba(255,255,255,.10);
+          backdrop-filter: blur(16px) saturate(135%); -webkit-backdrop-filter: blur(16px) saturate(135%);
+          background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.022) 0 1px, rgba(255,255,255,0) 1px 3px);
+          transition: border-color .18s ease, box-shadow .18s ease, background .18s ease; }
+  .omni:focus-within { border-color: rgba(159,216,255,.62);
+          background: linear-gradient(180deg, rgba(13,34,64,.82), rgba(7,20,40,.74));
+          box-shadow: 0 26px 70px rgba(1,8,20,.55), 0 0 0 4px rgba(120,196,255,.12), inset 0 1px 0 rgba(255,255,255,.14); }
+  .omni svg.ico { width: 19px; height: 19px; flex: none; fill: none; stroke: rgba(200,226,255,.82);
+                  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .omni input { flex: 1 1 auto; min-width: 0; height: 100%; border: 0; outline: 0; background: none;
+                color: #f3f8ff; font: 15px/1 var(--mono); letter-spacing: .01em; }
+  .omni input::placeholder { color: rgba(206,226,250,.64); }
+  .omni::before, .omni::after { content: ""; position: absolute; top: 50%; width: 9px; height: 1px;
+          background: linear-gradient(90deg, rgba(159,216,255,0), rgba(159,216,255,.55)); }
+  .omni::before { left: -11px; }
+  .omni::after { right: -11px; transform: scaleX(-1); }
+  .omni .enter { flex: none; font: 12px/1 var(--mono); color: rgba(200,226,255,.55);
+                  border: 1px solid rgba(200,226,255,.2); border-radius: 7px; padding: 5px 8px; }
+  .quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 9px 12px;
+           border-radius: 18px; background: rgba(3,11,24,.36); border: 1px solid rgba(204,228,255,.12);
+           box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
+  .quick button { width: 82px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+                  padding: 0; border: 0; background: none; cursor: pointer; color: #f6faff;
+                  font: 12px/1 var(--mono); letter-spacing: .06em;
+                  text-shadow: 0 1px 3px rgba(1,7,18,1), 0 1px 12px rgba(1,7,18,.95), 0 0 3px rgba(1,7,18,.8); }
+  .quick .qi { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px;
+               border: 1px solid rgba(204,228,255,.3); background: rgba(5,15,32,.72);
+               backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+               box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+               transition: transform .16s ease, border-color .16s ease, background .16s ease, box-shadow .16s ease; }
+  .quick svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6;
+               stroke-linecap: round; stroke-linejoin: round; }
+  .quick button:hover .qi, .quick button:focus-visible .qi { transform: translateY(-2px);
+      border-color: rgba(159,216,255,.66); background: rgba(11,30,58,.82);
+      box-shadow: 0 14px 30px rgba(1,8,20,.45), inset 0 1px 0 rgba(255,255,255,.12); }
+  .quick button:hover { color: #f4f9ff; }
+  .quick button:focus-visible { outline: none; }
+  .clock { position: fixed; right: 22px; bottom: 18px; text-align: right; font: 12px/1.8 var(--mono);
+           color: rgba(234,243,255,.78); text-shadow: 0 1px 12px rgba(1,7,18,.95), 0 0 3px rgba(1,7,18,.7);
+           pointer-events: none; }
+  .clock time { display: block; font-size: 26px; letter-spacing: .08em; color: rgba(246,250,255,.95); }
+  @media (max-width: 620px) {
+    .omni { height: 56px; padding: 0 14px; }
+    .quick { gap: 8px; }
+    .quick button { width: 64px; }
+    .clock { right: 14px; bottom: 12px; } .clock time { font-size: 20px; }
+  }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="start">
+    <svg class="sprite" aria-hidden="true" style="display:none">
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4.4 4.4"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="m9 8-4.5 4L9 16M15 8l4.5 4L15 16"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4.5 5.8A2.3 2.3 0 0 1 6.8 3.5H20v16H6.8a2.3 2.3 0 0 0-2.3 2.3V5.8Z"/><path d="M4.5 19.8A2.3 2.3 0 0 1 6.8 17.5H20"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.5 5.8v12.4L19 12 8.5 5.8Z"/></symbol>
+      <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3.2" y="5.4" width="17.6" height="13.2" rx="2"/><path d="m3.8 7 8.2 5.9L20.2 7"/></symbol>
+      <symbol id="i-news" viewBox="0 0 24 24"><path d="M4 4.8h11.6V20H5.5A1.5 1.5 0 0 1 4 18.5V4.8Z"/><path d="M15.6 8h4.2v9.4a1.4 1.4 0 0 1-1.4 1.4h-2.8"/><path d="M7 8.2h5.6M7 11.2h5.6M7 14.2h3.6"/></symbol>
+    </svg>
+  <div class="hero">
+    <p class="kicker"><span class="br">[</span> ASCII WALLPAPER <span class="slash">/</span> CỔNG ĐÁ CỔ GIỮA BIỂN MÂY <span class="br">]</span></p>
+    <form class="omni" id="omni" role="search" autocomplete="off" novalidate>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg>
+      <input id="q" name="q" type="text" inputmode="text" placeholder="Tìm kiếm hoặc nhập địa chỉ…"
+             spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Tìm kiếm hoặc nhập địa chỉ">
+      <span class="enter" aria-hidden="true">↵</span>
+    </form>
+    <div class="quick" id="quick">
+        <button type="button" data-url="https://duckduckgo.com" title="DuckDuckGo"><span class="qi"><svg><use href="#i-search"></use></svg></span><span>Tìm</span></button>
+        <button type="button" data-url="https://github.com" title="GitHub"><span class="qi"><svg><use href="#i-code"></use></svg></span><span>Code</span></button>
+        <button type="button" data-url="https://vi.wikipedia.org" title="Wikipedia tiếng Việt"><span class="qi"><svg><use href="#i-book"></use></svg></span><span>Wiki</span></button>
+        <button type="button" data-url="https://www.youtube.com" title="YouTube"><span class="qi"><svg><use href="#i-play"></use></svg></span><span>Video</span></button>
+        <button type="button" data-url="https://mail.google.com" title="Gmail"><span class="qi"><svg><use href="#i-mail"></use></svg></span><span>Thư</span></button>
+        <button type="button" data-url="https://vnexpress.net" title="VnExpress"><span class="qi"><svg><use href="#i-news"></use></svg></span><span>Tín</span></button>
+    </div>
+  </div>
+  <div class="clock"><time id="clock">--:--</time><span id="date"></span></div>
+</div>
 <div id="hud"></div>
 <script type="text/plain" id="three-src">
 /**
@@ -711,6 +806,56 @@ function build() {
 
 build();
 
+// ---- start page: omnibox, shortcuts, clock ---------------------------------
+// The page doubles as the browser's new-tab background: typing goes to the
+// omnibox, Enter asks the shell to navigate (C17 classifies the URL), and the
+// shortcuts open the same six sites as the built-in start page.
+const omniForm = document.getElementById('omni');
+const omniInput = document.getElementById('q');
+const quickBar = document.getElementById('quick');
+const clockEl = document.getElementById('clock');
+const dateEl = document.getElementById('date');
+const isTyping = () => document.activeElement === omniInput;
+
+// Looks like a URL -> use it; otherwise hand the words to DuckDuckGo.
+function pageUrl(value) {
+  const v = String(value || '').trim();
+  if (!v) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return v;
+  if (!/\s/.test(v) && /^[^\s/?#]+\.[a-z]{2,}(?::\d+)?(?:[/?#].*)?$/i.test(v)) return 'https://' + v;
+  return 'https://duckduckgo.com/?q=' + encodeURIComponent(v);
+}
+
+function go(value) {
+  const target = pageUrl(value);
+  if (!target) return;
+  const wv = window.chrome && window.chrome.webview;
+  if (wv && typeof wv.postMessage === 'function') { wv.postMessage('navigate|' + value); return; }
+  location.href = target;
+}
+
+if (omniForm) omniForm.addEventListener('submit', (e) => { e.preventDefault(); go(omniInput.value); });
+if (quickBar) quickBar.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-url]');
+  if (btn) go(btn.dataset.url);
+});
+if (omniInput) {
+  omniInput.addEventListener('keydown', (e) => { if (e.key === 'Escape') omniInput.blur(); });
+  try { omniInput.focus({ preventScroll: true }); } catch (e) { omniInput.focus(); }
+}
+addEventListener('keydown', (e) => {
+  if (isTyping()) return;
+  if (e.key === '/' && omniInput) { e.preventDefault(); omniInput.focus(); omniInput.select(); }
+});
+
+function tickClock() {
+  if (!clockEl) return;
+  const now = new Date();
+  clockEl.textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  if (dateEl) dateEl.textContent = now.toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit' });
+}
+tickClock();
+setInterval(tickClock, 15000);
 // ---- hud -------------------------------------------------------------------
 let hudTimer = 0;
 let lastFps = 0;
@@ -735,6 +880,7 @@ const phase = () => (((performance.now() - t0) / 1000) % LOOP) / LOOP;
 let frame = 0, frames = 0, fpsFrom = performance.now();
 
 addEventListener('keydown', (e) => {
+  if (isTyping()) return;
   if (e.key === 'm' || e.key === 'M') { mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length]; showHud(); }
   if (e.key === ' ') {
     if (paused) paused = false;

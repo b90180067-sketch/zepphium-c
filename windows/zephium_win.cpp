@@ -79,6 +79,10 @@ static_assert((int)COREWEBVIEW2_WEB_RESOURCE_CONTEXT_OTHER == ZEPHIUM_W2_CONTEXT
 #define ZEPHIUM_TOOLBAR_HEIGHT 42
 #define ZEPHIUM_NEWTAB_HOST L"newtab.zephium"
 #define ZEPHIUM_NEWTAB_URL L"https://newtab.zephium/index.html"
+/* Optional animated new-tab background (--wallpaper): served from the same host
+ * when it is the bundled page, or from its own host for a custom file. */
+#define ZEPHIUM_WALLPAPER_URL L"https://newtab.zephium/wallpapers/cloud-gate-ascii.html"
+#define ZEPHIUM_WALLPAPER_HOST L"wallpaper.zephium"
 #define ZEPHIUM_TIMER_ID 1
 #define ZEPHIUM_TIMER_MS 400
 
@@ -228,6 +232,8 @@ static std::wstring g_log_path;
 static std::wstring g_newtab_dir;          /* folder mapped to newtab.zephium */
 static std::wstring g_newtab_url;
 static bool g_newtab_mode = false;         /* the page is the full-bleed start page */
+static std::wstring g_wallpaper_url;       /* --wallpaper page; empty = built-in start page */
+static std::wstring g_wallpaper_dir;       /* folder mapped to wallpaper.zephium, if custom */
 
 /* -------------------------------------------------------------------- utils */
 static void Log(const wchar_t *fmt, ...) {
@@ -425,6 +431,58 @@ static std::wstring FullPathW(const std::wstring &path) {
     return (n > 0 && n < MAX_PATH) ? std::wstring(buffer, n) : path;
 }
 
+/* Percent-encode one path segment, so file names with spaces or accents survive
+ * the trip through a URL. */
+static std::wstring UrlEscapeSegment(const std::wstring &text) {
+    static const char *hex = "0123456789ABCDEF";
+    const int need = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), (int)text.size(), nullptr, 0,
+                                         nullptr, nullptr);
+    std::string utf8(need > 0 ? (size_t)need : 0, '\0');
+    if (need > 0) {
+        WideCharToMultiByte(CP_UTF8, 0, text.c_str(), (int)text.size(), &utf8[0], need, nullptr,
+                            nullptr);
+    }
+    std::wstring out;
+    for (unsigned char c : utf8) {
+        const bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                           (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~';
+        if (plain) {
+            out.push_back((wchar_t)c);
+        } else {
+            out.push_back(L'%');
+            out.push_back((wchar_t)hex[c >> 4]);
+            out.push_back((wchar_t)hex[c & 0xF]);
+        }
+    }
+    return out;
+}
+
+/* --wallpaper takes an http(s) URL or a local page. A local page is published on
+ * its own virtual host, so the C17 navigation core keeps seeing https and no
+ * security rule has to be relaxed. Relative paths resolve against the working
+ * directory first, then against the folder that holds the exe. */
+static bool ResolveWallpaper(const std::wstring &arg, std::wstring *url, std::wstring *folder) {
+    if (arg.empty() || !url || !folder) return false;
+    if (arg.rfind(L"http://", 0) == 0 || arg.rfind(L"https://", 0) == 0) {
+        *url = arg;
+        folder->clear();
+        return true;
+    }
+
+    std::wstring path = FullPathW(arg);
+    if (!FileExistsW(path) && !g_exe_dir.empty()) {
+        path = FullPathW(g_exe_dir + L"\\" + arg);
+    }
+    if (!FileExistsW(path)) return false;
+
+    const size_t slash = path.find_last_of(L"\\/");
+    if (slash == std::wstring::npos || slash == 0) return false;
+    *folder = path.substr(0, slash);
+    *url = std::wstring(L"https://") + ZEPHIUM_WALLPAPER_HOST + L"/" +
+           UrlEscapeSegment(path.substr(slash + 1));
+    return true;
+}
+
 static bool IsNewTabUrl(const std::wstring &url) {
     if (g_newtab_url.empty()) return false;
     if (url == g_newtab_url) return true;
@@ -467,7 +525,10 @@ static void PushThemeToNewTabViews() {
     }
 }
 
+/* New tabs open the wallpaper page when one was requested, so the animation is
+ * the background of every fresh tab while the toolbar stays visible. */
 static std::wstring NewTabUrl() {
+    if (!g_wallpaper_url.empty()) return g_wallpaper_url;
     return g_newtab_url.empty() ? std::wstring(L"about:blank") : g_newtab_url;
 }
 
@@ -1887,17 +1948,26 @@ HRESULT STDMETHODCALLTYPE ZephiumControllerHandler::Invoke(HRESULT result, ICore
      * page (and its subresources) is already covered. */
     AttachAdblockToTab(tab);
 
-    if (!g_newtab_dir.empty()) {
+    if (!g_newtab_dir.empty() || !g_wallpaper_dir.empty()) {
         ICoreWebView2_3 *view3 = nullptr;
         if (SUCCEEDED(tab->view->QueryInterface(kIID_WebView2_3, (void **)&view3)) && view3) {
-            HRESULT mapped = view3->SetVirtualHostNameToFolderMapping(
-                ZEPHIUM_NEWTAB_HOST, g_newtab_dir.c_str(),
-                COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
-            Log(L"map %ls -> %ls: 0x%08lx", ZEPHIUM_NEWTAB_HOST, g_newtab_dir.c_str(),
-                (unsigned long)mapped);
+            if (!g_newtab_dir.empty()) {
+                HRESULT mapped = view3->SetVirtualHostNameToFolderMapping(
+                    ZEPHIUM_NEWTAB_HOST, g_newtab_dir.c_str(),
+                    COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
+                Log(L"map %ls -> %ls: 0x%08lx", ZEPHIUM_NEWTAB_HOST, g_newtab_dir.c_str(),
+                    (unsigned long)mapped);
+            }
+            if (!g_wallpaper_dir.empty()) {
+                HRESULT mapped = view3->SetVirtualHostNameToFolderMapping(
+                    ZEPHIUM_WALLPAPER_HOST, g_wallpaper_dir.c_str(),
+                    COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
+                Log(L"map %ls -> %ls: 0x%08lx", ZEPHIUM_WALLPAPER_HOST,
+                    g_wallpaper_dir.c_str(), (unsigned long)mapped);
+            }
             view3->Release();
         } else {
-            Log(L"ICoreWebView2_3 unavailable; new tab host not mapped");
+            Log(L"ICoreWebView2_3 unavailable; local pages are not mapped");
         }
     }
 
@@ -2562,8 +2632,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
 
     int argc = 0;
     LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    std::wstring initial = g_newtab_url.empty() ? std::wstring(L"https://duckduckgo.com")
-                                                : g_newtab_url;
+    std::wstring initial;
+    bool url_given = false;
     for (int i = 1; argv && i < argc; ++i) {
         if (wcscmp(argv[i], L"--no-adblock") == 0) {
             g_adblock_enabled = false;
@@ -2573,11 +2643,43 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         } else if (wcscmp(argv[i], L"--tab-sleep-seconds") == 0 && i + 1 < argc) {
             g_sleep_seconds = _wtoi(argv[++i]);
             if (g_sleep_seconds < 0) g_sleep_seconds = 0;
+        } else if (wcscmp(argv[i], L"--wallpaper") == 0 || wcscmp(argv[i], L"--bg") == 0) {
+            /* Optional value: a page path or an http(s) URL. Without one the
+             * bundled wallpapers\cloud-gate-ascii.html is used. */
+            std::wstring value;
+            if (i + 1 < argc && argv[i + 1][0] != L'-') value = argv[++i];
+            if (value.empty()) {
+                if (g_newtab_dir.empty()) {
+                    Log(L"--wallpaper: the newtab folder is missing, so the bundled page "
+                        L"cannot be served");
+                } else {
+                    g_wallpaper_url = ZEPHIUM_WALLPAPER_URL;
+                }
+            } else {
+                std::wstring url, folder;
+                if (ResolveWallpaper(value, &url, &folder)) {
+                    g_wallpaper_url = url;
+                    g_wallpaper_dir = folder;
+                } else {
+                    Log(L"--wallpaper ignored (neither a file nor an http(s) URL): %ls",
+                        value.c_str());
+                }
+            }
         } else if (argv[i][0] != L'-') {
             initial = argv[i];
+            url_given = true;
         }
     }
     if (argv) LocalFree(argv);
+    if (!url_given) {
+        /* Nothing on the command line: a wallpaper or the start page is what the
+         * browser opens with, otherwise the old default. */
+        initial = NewTabUrl();
+        if (initial == L"about:blank") initial = L"https://duckduckgo.com";
+    }
+    if (!g_wallpaper_url.empty()) {
+        Log(L"wallpaper: %ls (toolbar stays visible)", g_wallpaper_url.c_str());
+    }
     g_initial_url = initial;
     Log(L"tab hibernation: %d seconds (0 = off)", g_sleep_seconds);
     Log(L"ad blocking: %ls", g_adblock_enabled ? L"enabled (native network filtering, adblock-rust)"

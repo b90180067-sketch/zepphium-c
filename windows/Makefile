@@ -126,6 +126,8 @@ assets:
 	@copy /Y "..\newtab\newtab.js" "newtab\newtab.js" >NUL
 	@copy /Y "..\newtab\ascii_core.wasm" "newtab\ascii_core.wasm" >NUL
 	@copy /Y "..\newtab\ascii_core_embed.js" "newtab\ascii_core_embed.js" >NUL
+	@if not exist "newtab\wallpapers" mkdir "newtab\wallpapers"
+	@copy /Y "..\newtab\wallpapers\cloud-gate-ascii.html" "newtab\wallpapers\cloud-gate-ascii.html" >NUL
 	@if not exist "newtab\fonts" mkdir "newtab\fonts"
 	@copy /Y "..\newtab\fonts\paper-mono.woff2" "newtab\fonts\paper-mono.woff2" >NUL
 	@copy /Y "..\newtab\fonts\paper-mono-OFL.txt" "newtab\fonts\paper-mono-OFL.txt" >NUL
